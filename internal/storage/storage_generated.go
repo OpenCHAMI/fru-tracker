@@ -6,6 +6,7 @@
 // This file provides storage functions using Ent as the backend.
 // The functions maintain the same interface as file storage for compatibility.
 
+// Package storage persists resources and atomically applies conditional mutations using Ent.
 package storage
 
 import (
@@ -13,7 +14,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/openchami/fabrica/pkg/reconcile"
 	fabricaStorage "github.com/openchami/fabrica/pkg/storage"
@@ -25,7 +29,7 @@ import (
 )
 
 // ErrNotFound indicates that a resource was not found
-var ErrNotFound = errors.New("resource not found")
+var ErrNotFound = fabricaStorage.ErrNotFound
 
 // Ent client (initialized in main.go)
 var entClient *ent.Client
@@ -96,62 +100,23 @@ func LoadDevice(ctx context.Context, uid string) (*v1.Device, error) {
 	return fabricaResource.(*v1.Device), nil
 }
 
+// MutateDevice atomically checks and changes an existing resource.
+// The callback may be retried and must not perform external side effects.
+func MutateDevice(ctx context.Context, uid string, apply func(*v1.Device) (bool, error)) (*v1.Device, error) {
+	return fabricaStorage.MutateResource[*v1.Device](ctx, Backend, "Device", uid, apply)
+}
+
 // SaveDevice saves a Device resource to Ent storage
 func SaveDevice(ctx context.Context, resource *v1.Device) error {
 	if entClient == nil {
 		return fmt.Errorf("ent client not initialized")
 	}
 
-	// Convert to Ent entity
-	createBuilder, labels, annotations, err := ToEntResource(resource)
+	raw, err := json.Marshal(resource)
 	if err != nil {
-		return fmt.Errorf("failed to convert Device to ent: %w", err)
-	}
-
-	// Use upsert pattern: try to update, if not exists then create
-	entResource, err := entClient.Resource.Query().
-		Where(entresource.UIDEQ(resource.GetUID())).
-		Only(ctx)
-
-	if err != nil && !ent.IsNotFound(err) {
-		return fmt.Errorf("failed to check Device existence: %w", err)
-	}
-
-	var savedResource *ent.Resource
-	if ent.IsNotFound(err) {
-		// Create new resource
-		savedResource, err = createBuilder.Save(ctx)
-		if err != nil {
-			return fmt.Errorf("failed to create Device: %w", err)
-		}
-	} else {
-		// Update existing resource
-		spec, _ := json.Marshal(resource.Spec)
-		status, _ := json.Marshal(resource.Status)
-
-		savedResource, err = entClient.Resource.UpdateOne(entResource).
-			SetName(resource.Metadata.Name).
-			SetAPIVersion(resource.APIVersion).
-			SetSpec(spec).
-			SetStatus(status).
-			SetUpdatedAt(time.Now()).
-			Save(ctx)
-		if err != nil {
-			return fmt.Errorf("failed to update Device: %w", err)
-		}
-	}
-
-	// Save labels
-	if err := saveLabels(ctx, savedResource.ID, labels); err != nil {
 		return err
 	}
-
-	// Save annotations
-	if err := saveAnnotations(ctx, savedResource.ID, annotations); err != nil {
-		return err
-	}
-
-	return nil
+	return (&entStorageBackend{}).write(ctx, "Device", resource.GetUID(), raw)
 }
 
 // DeleteDevice deletes a Device resource from Ent storage
@@ -160,23 +125,8 @@ func DeleteDevice(ctx context.Context, uid string) error {
 		return fmt.Errorf("ent client not initialized")
 	}
 
-	// Delete by UID
-	deleted, err := entClient.Resource.Delete().
-		Where(
-			entresource.UIDEQ(uid),
-			entresource.KindEQ("Device"),
-		).
-		Exec(ctx)
-
-	if err != nil {
-		return fmt.Errorf("failed to delete Device %s: %w", uid, err)
-	}
-
-	if deleted == 0 {
-		return ErrNotFound
-	}
-
-	return nil
+	_, err := (&entStorageBackend{}).Mutate(ctx, "Device", uid, func(json.RawMessage) (json.RawMessage, bool, error) { return nil, true, nil })
+	return err
 }
 
 // LoadAllDiscoverySnapshots loads all DiscoverySnapshot resources from Ent storage
@@ -240,62 +190,23 @@ func LoadDiscoverySnapshot(ctx context.Context, uid string) (*v1.DiscoverySnapsh
 	return fabricaResource.(*v1.DiscoverySnapshot), nil
 }
 
+// MutateDiscoverySnapshot atomically checks and changes an existing resource.
+// The callback may be retried and must not perform external side effects.
+func MutateDiscoverySnapshot(ctx context.Context, uid string, apply func(*v1.DiscoverySnapshot) (bool, error)) (*v1.DiscoverySnapshot, error) {
+	return fabricaStorage.MutateResource[*v1.DiscoverySnapshot](ctx, Backend, "DiscoverySnapshot", uid, apply)
+}
+
 // SaveDiscoverySnapshot saves a DiscoverySnapshot resource to Ent storage
 func SaveDiscoverySnapshot(ctx context.Context, resource *v1.DiscoverySnapshot) error {
 	if entClient == nil {
 		return fmt.Errorf("ent client not initialized")
 	}
 
-	// Convert to Ent entity
-	createBuilder, labels, annotations, err := ToEntResource(resource)
+	raw, err := json.Marshal(resource)
 	if err != nil {
-		return fmt.Errorf("failed to convert DiscoverySnapshot to ent: %w", err)
-	}
-
-	// Use upsert pattern: try to update, if not exists then create
-	entResource, err := entClient.Resource.Query().
-		Where(entresource.UIDEQ(resource.GetUID())).
-		Only(ctx)
-
-	if err != nil && !ent.IsNotFound(err) {
-		return fmt.Errorf("failed to check DiscoverySnapshot existence: %w", err)
-	}
-
-	var savedResource *ent.Resource
-	if ent.IsNotFound(err) {
-		// Create new resource
-		savedResource, err = createBuilder.Save(ctx)
-		if err != nil {
-			return fmt.Errorf("failed to create DiscoverySnapshot: %w", err)
-		}
-	} else {
-		// Update existing resource
-		spec, _ := json.Marshal(resource.Spec)
-		status, _ := json.Marshal(resource.Status)
-
-		savedResource, err = entClient.Resource.UpdateOne(entResource).
-			SetName(resource.Metadata.Name).
-			SetAPIVersion(resource.APIVersion).
-			SetSpec(spec).
-			SetStatus(status).
-			SetUpdatedAt(time.Now()).
-			Save(ctx)
-		if err != nil {
-			return fmt.Errorf("failed to update DiscoverySnapshot: %w", err)
-		}
-	}
-
-	// Save labels
-	if err := saveLabels(ctx, savedResource.ID, labels); err != nil {
 		return err
 	}
-
-	// Save annotations
-	if err := saveAnnotations(ctx, savedResource.ID, annotations); err != nil {
-		return err
-	}
-
-	return nil
+	return (&entStorageBackend{}).write(ctx, "DiscoverySnapshot", resource.GetUID(), raw)
 }
 
 // DeleteDiscoverySnapshot deletes a DiscoverySnapshot resource from Ent storage
@@ -304,30 +215,25 @@ func DeleteDiscoverySnapshot(ctx context.Context, uid string) error {
 		return fmt.Errorf("ent client not initialized")
 	}
 
-	// Delete by UID
-	deleted, err := entClient.Resource.Delete().
-		Where(
-			entresource.UIDEQ(uid),
-			entresource.KindEQ("DiscoverySnapshot"),
-		).
-		Exec(ctx)
-
-	if err != nil {
-		return fmt.Errorf("failed to delete DiscoverySnapshot %s: %w", uid, err)
-	}
-
-	if deleted == 0 {
-		return ErrNotFound
-	}
-
-	return nil
+	_, err := (&entStorageBackend{}).Mutate(ctx, "DiscoverySnapshot", uid, func(json.RawMessage) (json.RawMessage, bool, error) { return nil, true, nil })
+	return err
 }
 
 var Backend fabricaStorage.StorageBackend = &entStorageBackend{}
 
 var _ fabricaStorage.StorageBackend = (*entStorageBackend)(nil)
+var _ fabricaStorage.AtomicMutationBackend = (*entStorageBackend)(nil)
 
-type entStorageBackend struct{}
+type entStorageBackend struct {
+	client *ent.Client
+}
+
+func (b *entStorageBackend) mutationClient() *ent.Client {
+	if b.client != nil {
+		return b.client
+	}
+	return entClient
+}
 
 func ensureBackendReady() error {
 	if entClient == nil {
@@ -594,4 +500,171 @@ func extractUID(raw json.RawMessage) (string, error) {
 		return "", err
 	}
 	return wrapper.Metadata.UID, nil
+}
+
+// entMutationMaxAttempts bounds the initial transaction and conflict retries.
+const entMutationMaxAttempts = 8
+
+var errConcurrentMutation = errors.New("concurrent storage mutation")
+
+// retryEntMutation starts a fresh transaction after a competing writer. Each
+// retry reloads the resource and re-evaluates the original If-Match callback.
+func retryEntMutation(ctx context.Context, client *ent.Client, fn func(*ent.Client) (json.RawMessage, error)) (json.RawMessage, error) {
+	if client == nil {
+		return nil, fmt.Errorf("ent client not initialized")
+	}
+	for attempt := 0; attempt < entMutationMaxAttempts; attempt++ {
+		tx, err := client.Tx(ctx)
+		var result json.RawMessage
+		if err == nil {
+			func() {
+				defer func() {
+					if v := recover(); v != nil {
+						_ = tx.Rollback()
+						panic(v)
+					}
+				}()
+				result, err = fn(tx.Client())
+				if err != nil {
+					_ = tx.Rollback()
+					return
+				}
+				err = tx.Commit()
+			}()
+		}
+		if err == nil {
+			return result, nil
+		}
+		message := strings.ToLower(err.Error())
+		var state interface{ SQLState() string }
+		retryable := errors.Is(err, errConcurrentMutation) ||
+			(errors.As(err, &state) && (state.SQLState() == "40001" || state.SQLState() == "40P01")) ||
+			strings.Contains(message, "database is locked") || strings.Contains(message, "database table is locked") ||
+			strings.Contains(message, "deadlock") || strings.Contains(message, "serialization failure")
+		if !retryable || attempt+1 >= entMutationMaxAttempts {
+			return nil, err
+		}
+		timer := time.NewTimer(time.Duration(attempt+1) * 5 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
+	return nil, errConcurrentMutation
+}
+
+func loadEntForMutation(ctx context.Context, client *ent.Client, kind, uid string) (*ent.Resource, error) {
+	entity, err := client.Resource.Query().Where(entresource.KindEQ(kind), entresource.UIDEQ(uid)).WithLabels().WithAnnotations().Only(ctx)
+	if ent.IsNotFound(err) {
+		return nil, ErrNotFound
+	}
+	return entity, err
+}
+
+// persistEntMutation advances the internal compare-and-swap token on EVERY write.
+// Resource fields, labels and annotations are committed in the same transaction.
+// Ordinary saves refresh updatedAt on updates; atomic callbacks retain the
+// timestamp in their validated replacement and return that representation.
+func persistEntMutation(ctx context.Context, client *ent.Client, current *ent.Resource, kind, uid string, raw json.RawMessage, refreshUpdatedAt bool) error {
+	var envelope struct {
+		APIVersion string `json:"apiVersion"`
+		Metadata   struct {
+			Name        string            `json:"name"`
+			CreatedAt   time.Time         `json:"createdAt"`
+			UpdatedAt   time.Time         `json:"updatedAt"`
+			Labels      map[string]string `json:"labels"`
+			Annotations map[string]string `json:"annotations"`
+		} `json:"metadata"`
+		Spec   json.RawMessage `json:"spec"`
+		Status json.RawMessage `json:"status"`
+	}
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return err
+	}
+	token := uuid.NewString()
+	var id int
+	if current == nil {
+		entity, err := client.Resource.Create().SetUID(uid).SetKind(kind).SetResourceType(kind).
+			SetAPIVersion(envelope.APIVersion).SetName(envelope.Metadata.Name).
+			SetCreatedAt(envelope.Metadata.CreatedAt).SetUpdatedAt(envelope.Metadata.UpdatedAt).
+			SetSpec(envelope.Spec).SetStatus(envelope.Status).SetResourceVersion(token).Save(ctx)
+		if err != nil {
+			return err
+		}
+		id = entity.ID
+	} else {
+		if refreshUpdatedAt {
+			envelope.Metadata.UpdatedAt = time.Now()
+		}
+		count, err := client.Resource.Update().Where(entresource.IDEQ(current.ID), entresource.ResourceVersionEQ(current.ResourceVersion)).
+			SetAPIVersion(envelope.APIVersion).SetName(envelope.Metadata.Name).
+			SetUpdatedAt(envelope.Metadata.UpdatedAt).SetSpec(envelope.Spec).SetStatus(envelope.Status).SetResourceVersion(token).Save(ctx)
+		if err != nil {
+			return err
+		}
+		if count != 1 {
+			return errConcurrentMutation
+		}
+		id = current.ID
+	}
+	if err := saveLabelsWithClient(ctx, client, id, envelope.Metadata.Labels); err != nil {
+		return err
+	}
+	return saveAnnotationsWithClient(ctx, client, id, envelope.Metadata.Annotations)
+}
+
+func (b *entStorageBackend) write(ctx context.Context, kind, uid string, raw json.RawMessage) error {
+	_, err := retryEntMutation(ctx, b.mutationClient(), func(client *ent.Client) (json.RawMessage, error) {
+		current, err := loadEntForMutation(ctx, client, kind, uid)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return nil, err
+		}
+		return nil, persistEntMutation(ctx, client, current, kind, uid, raw, true)
+	})
+	return err
+}
+
+func (b *entStorageBackend) Mutate(ctx context.Context, kind, uid string, fn fabricaStorage.Mutation) (json.RawMessage, error) {
+	return retryEntMutation(ctx, b.mutationClient(), func(client *ent.Client) (json.RawMessage, error) {
+		entity, err := loadEntForMutation(ctx, client, kind, uid)
+		if err != nil {
+			return nil, err
+		}
+		typed, err := FromEntResource(ctx, entity)
+		if err != nil {
+			return nil, err
+		}
+		current, err := json.Marshal(typed)
+		if err != nil {
+			return nil, err
+		}
+		next, remove, err := fn(current)
+		if err != nil {
+			return nil, err
+		}
+		if remove {
+			// Remove owned metadata in this transaction before deleting its parent.
+			// A failed CAS rolls these deletions back as well.
+			if err := saveLabelsWithClient(ctx, client, entity.ID, nil); err != nil {
+				return nil, err
+			}
+			if err := saveAnnotationsWithClient(ctx, client, entity.ID, nil); err != nil {
+				return nil, err
+			}
+			count, err := client.Resource.Delete().Where(entresource.IDEQ(entity.ID), entresource.ResourceVersionEQ(entity.ResourceVersion)).Exec(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if count != 1 {
+				return nil, errConcurrentMutation
+			}
+			return current, nil
+		}
+		if err := persistEntMutation(ctx, client, entity, kind, uid, next, false); err != nil {
+			return nil, err
+		}
+		return next, nil
+	})
 }

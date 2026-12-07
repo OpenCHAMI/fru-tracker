@@ -22,7 +22,7 @@ type Resource struct {
 	config `json:"-"`
 	// ID of the ent.
 	ID int `json:"id,omitempty"`
-	// Unique identifier (e.g., dev-1a2b3c4d)
+	// Unique identifier (e.g., dev_01h455vb4pex5vsknk084sn02q)
 	UID string `json:"uid,omitempty"`
 	// Human-readable name
 	Name string `json:"name,omitempty"`
