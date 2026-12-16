@@ -18,10 +18,10 @@ features:
     enabled: true
     etag_algorithm: sha256
   auth:
-    enabled: false
+    enabled: true
   security:
     authn:
-      enabled: false
+      enabled: true
     authz:
       enabled: false
       mode: enforce
@@ -30,6 +30,8 @@ features:
     type: ent
   metrics:
     enabled: false
+  reconciliation:
+    enabled: true
 generation:
   handlers: true
   storage: true

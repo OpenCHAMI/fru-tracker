@@ -91,6 +91,9 @@ How about we add the `CapacityMiB` and `OperatingSpeedMhz` into our collector?
 
 ### 3. Run the Collector
 
+When server authentication is enabled, set `FRU_TRACKER_TOKEN` to a valid
+TokenSmith bearer token before running the collector.
+
 Execute the modified Go script against your target BMC:
 
 ```bash

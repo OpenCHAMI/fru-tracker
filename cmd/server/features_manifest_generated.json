@@ -1,0 +1,31 @@
+{
+  "Format": 1,
+  "Config": {
+    "ProjectName": "fru-tracker",
+    "StorageType": "ent",
+    "DBDriver": "sqlite3",
+    "EventsEnabled": true,
+    "EventBusType": "memory",
+    "ReconciliationEnabled": true,
+    "ReconcileWorkers": 5,
+    "ReconcileRequeueMinutes": 5,
+    "MetricsEnabled": false,
+    "AuthEnabled": true,
+    "AuthZEnabled": false,
+    "AuthZMode": "enforce",
+    "ValidationEnabled": true,
+    "ValidationMode": "strict",
+    "ConditionalEnabled": true,
+    "ETagAlgorithm": "sha256",
+    "VersioningEnabled": true
+  },
+  "Files": {
+    "../../internal/middleware/conditional_middleware_generated.go": "82b7f1aa3f7b10485c4d95359b9557975174f1aa3568b6c33c57e3582b028cd1",
+    "../../internal/middleware/event_bus_generated.go": "2ab4d6ea86a1f5a9fb89f83d588068b62a912c78c1987c573ff765741a2ed11b",
+    "../../internal/middleware/validation_middleware_generated.go": "63a30fe64540965c2730b151870b675f2c5adad5974b6591a549db6aa63755a7",
+    "../../internal/middleware/versioning_middleware_generated.go": "ec70088b03ee308b95f291da4f901291c1d17a5c8bb7e695ac064ab62723ecd8",
+    "auth_helpers_generated.go": "ab7aa6d5448f79deb001692f5ef0d9db59ea5fb43998ee7e4001b70998837522",
+    "features_generated.go": "d16e1782577498d45a57efdb73455e895f7dbe4ab903115c515113b13219c773",
+    "runtime_helpers_generated.go": "7b7f8d261ea235c604589e8e24cc44736a7966bd065a7f407ad62dd145c04a04"
+  }
+}
