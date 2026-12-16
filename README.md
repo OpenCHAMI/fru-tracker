@@ -21,7 +21,7 @@ Unlike a simple CRUD API, this service is designed to be populated by a collecto
 
 ## Code Generation
 
-This service uses Fabrica v0.4.14 and requires Go 1.26.10 or newer. With Go's
+This service uses Fabrica v0.4.15 and requires Go 1.26.10 or newer. With Go's
 automatic toolchain selection enabled, the required toolchain is downloaded as needed.
 
 Regenerate using the Fabrica version pinned in `go.mod`:
@@ -45,6 +45,40 @@ go test -race -timeout 5m ./...
 go build ./cmd/server ./cmd/client ./demo
 go vet ./...
 ```
+
+## TokenSmith Authentication
+
+Like boot-service, this service includes Fabrica's TokenSmith JWT middleware but
+leaves authentication disabled by default. To protect resource APIs, configure
+the TokenSmith JWKS endpoint and enable authentication:
+
+```bash
+export TOKENSMITH_JWKS_URL="https://tokensmith.example/.well-known/jwks.json"
+export FRU_TRACKER_AUTH_ENABLED=true
+go run ./cmd/server serve --database-url="file:./data/fru-tracker.db?cache=shared&_fk=1"
+```
+
+Alternatively, use `--auth-enabled` and `--jwks-url`, or `auth_enabled` and
+`jwks_url` in the service configuration file. `TOKENSMITH_JWKS_URL` takes
+precedence over `jwks_url`. Authentication fails to start without a JWKS URL.
+The `/devices` and `/discoverysnapshots` APIs and the debug profiler require a
+bearer token when enabled. `/health`, `/service/status`, `/.well-known/api-catalog`,
+`/openapi.json`, and `/docs` remain public. Configure
+`generation.openapi_server_url` in `.fabrica.yaml` and regenerate before using
+the catalog outside localhost.
+
+The generated CLI and demo collector read a bearer token from `FRU_TRACKER_TOKEN`.
+The Go client also supports `NewClientWithBearerToken` and `WithBearerToken`.
+Pass a TokenSmith-issued token to other clients in the `Authorization: Bearer`
+header.
+
+The current Fabrica middleware verifies signatures and token lifetime, but does
+not validate issuer or audience. It rejects configuration for unsupported issuer,
+audience, public-key, and non-enforcing options instead of silently ignoring them.
+Authorization defaults to off; as in boot-service, do not enable
+`TOKENSMITH_AUTHZ_MODE=enforce` until role propagation and policies have been
+verified. Authentication alone does not provide per-service or role-based access
+control. Protect the service at the network or gateway layer as appropriate.
 
 ## What Can You Do To Work With This Today?
 

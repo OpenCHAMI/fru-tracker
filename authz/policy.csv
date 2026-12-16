@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2025-2026 OpenCHAMI a Series of LF Projects, LLC
+# Starter policy for Fabrica-generated services.
+#
+# TokenSmith evaluates the caller's normalized roles using Casbin subjects in the
+# form role:<name>. Start simple, then tailor these tuples for your deployment.
+
+# Device
+
+p, role:viewer, /devices, GET
+p, role:viewer, /devices/{uid}, GET
+
+p, role:editor, /devices, GET
+p, role:editor, /devices/{uid}, GET
+p, role:editor, /devices, POST
+p, role:editor, /devices/{uid}, PUT
+p, role:editor, /devices/{uid}, PATCH
+p, role:editor, /devices/{uid}/status, PUT
+p, role:editor, /devices/{uid}/status, PATCH
+
+p, role:admin, /devices, GET
+p, role:admin, /devices/{uid}, GET
+p, role:admin, /devices, POST
+p, role:admin, /devices/{uid}, PUT
+p, role:admin, /devices/{uid}, PATCH
+p, role:admin, /devices/{uid}, DELETE
+p, role:admin, /devices/{uid}/status, PUT
+p, role:admin, /devices/{uid}/status, PATCH
+
+
+
+# DiscoverySnapshot
+
+p, role:viewer, /discoverysnapshots, GET
+p, role:viewer, /discoverysnapshots/{uid}, GET
+
+p, role:editor, /discoverysnapshots, GET
+p, role:editor, /discoverysnapshots/{uid}, GET
+p, role:editor, /discoverysnapshots, POST
+p, role:editor, /discoverysnapshots/{uid}, PUT
+p, role:editor, /discoverysnapshots/{uid}, PATCH
+p, role:editor, /discoverysnapshots/{uid}/status, PUT
+p, role:editor, /discoverysnapshots/{uid}/status, PATCH
+
+p, role:admin, /discoverysnapshots, GET
+p, role:admin, /discoverysnapshots/{uid}, GET
+p, role:admin, /discoverysnapshots, POST
+p, role:admin, /discoverysnapshots/{uid}, PUT
+p, role:admin, /discoverysnapshots/{uid}, PATCH
+p, role:admin, /discoverysnapshots/{uid}, DELETE
+p, role:admin, /discoverysnapshots/{uid}/status, PUT
+p, role:admin, /discoverysnapshots/{uid}/status, PATCH
+
+
+
+# Add deployment-specific tuples below.

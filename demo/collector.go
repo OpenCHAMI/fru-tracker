@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"reflect"
 	"strings"
 	"time"
@@ -62,7 +63,7 @@ func CollectAndPost(bmcIP string) error {
 	}
 
 	// --- 4. INITIALIZE API CLIENT (THE SDK) ---
-	sdkClient, err := fabricaclient.NewClient(InventoryAPIHost, nil, zerolog.Nop())
+	sdkClient, err := fabricaclient.NewClientWithBearerToken(InventoryAPIHost, os.Getenv("FRU_TRACKER_TOKEN"), nil, zerolog.Nop())
 	if err != nil {
 		return fmt.Errorf("failed to create fabrica client: %w", err)
 	}

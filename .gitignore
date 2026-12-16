@@ -20,6 +20,9 @@ bin/
 
 # Output of the go coverage tool
 *.out
+*.fabrica-tmp
+.fabrica-features.lock
+.fabrica-features-transaction.json
 
 # Go workspace file
 go.work
