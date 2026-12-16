@@ -1,0 +1,86 @@
+# SPDX-FileCopyrightText: 2026 OpenCHAMI a Series of LF Projects, LLC
+#
+# SPDX-License-Identifier: MIT
+
+name: Integration sandbox (UC7)
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  uc7:
+    name: FRU discovery end-to-end
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      IMAGES: default
+      SKIP_SIM: "true"
+      SBX_FRU_IMAGE: fru-tracker:uc7-${{ github.sha }}
+
+    steps:
+      - name: Check out FRU-tracker PR
+        uses: actions/checkout@v7.0.1
+        with:
+          path: fru-tracker
+          persist-credentials: false
+
+      - name: Check out integration sandbox
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: OpenCHAMI/integration-sandbox
+          path: integration-sandbox
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: fru-tracker/go.mod
+          cache: true
+          cache-dependency-path: |
+            fru-tracker/go.sum
+            integration-sandbox/tests/go.sum
+
+      - name: Build FRU-tracker image from this PR
+        working-directory: fru-tracker
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          go build -o fru-tracker-server ./cmd/server
+          docker build --platform linux/amd64 -t "$SBX_FRU_IMAGE" .
+
+      - name: Start sandbox
+        working-directory: integration-sandbox
+        run: make up
+
+      - name: Seed sandbox fixtures
+        working-directory: integration-sandbox
+        run: make seed
+
+      - name: Run FRU discovery integration test
+        working-directory: integration-sandbox/tests
+        run: go test -tags integration -count=1 -v -timeout 10m -run '^TestUC7_' ./integration/...
+
+      - name: Capture logs on failure
+        if: failure()
+        working-directory: integration-sandbox
+        run: bash scripts/log-bundle.sh fru-uc7-failure
+
+      - name: Upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: fru-uc7-logs-${{ github.run_id }}
+          path: integration-sandbox/logs/
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Tear down sandbox
+        if: always()
+        working-directory: integration-sandbox
+        run: bash scripts/down.sh
